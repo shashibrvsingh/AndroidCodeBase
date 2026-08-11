@@ -1,4 +1,3 @@
-
 package com.example.androidbasiccodebase
 
 import androidx.compose.foundation.layout.Arrangement
@@ -17,51 +16,50 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import java.util.UUID
 
-val id = UUID.randomUUID().toString()
-
 data class GroceryItem(
-    val id: String ,
+    val id: String,
     val name: String,
     val quantity: String
 )
+
 @Composable
 fun TodoList(
     modifier: Modifier = Modifier
 ) {
     var showAddItemsModalForm by remember { mutableStateOf(false) }
-
     var items by remember { mutableStateOf(emptyList<GroceryItem>()) }
+    var editingItem by remember { mutableStateOf<GroceryItem?>(null) }
 
-    fun editItem(itemId: String, itemName: String, itemQuantity: String){
+    fun editItem(item: GroceryItem) {
+        editingItem = item
         showAddItemsModalForm = true
-
     }
 
     Column(
         modifier = modifier.fillMaxSize()
     ) {
+
+        // Top Buttons
         Box(
-            modifier = modifier
-                .weight(1f)
+            modifier = Modifier
+                .fillMaxWidth()
                 .padding(vertical = 10.dp)
         ) {
             Row(
-                modifier= modifier.padding(vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
-
             ) {
+
                 Button(
-                    onClick = { showAddItemsModalForm= true},
+                    onClick = {
+                        editingItem = null      // Add mode
+                        showAddItemsModalForm = true
+                    },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.Blue,
                         contentColor = Color.White
@@ -69,10 +67,13 @@ fun TodoList(
                 ) {
                     Text("Add Items")
                 }
+
                 Button(
-                    onClick = { },
+                    onClick = {
+                        items = emptyList()
+                    },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Blue,
+                        containerColor = Color.Red,
                         contentColor = Color.White
                     )
                 ) {
@@ -81,23 +82,30 @@ fun TodoList(
             }
         }
 
+        // Grocery List
         Box(
-            modifier = Modifier.weight(6f)
+            modifier = Modifier.weight(1f)
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(items) { item ->
+
+                items(
+                    items = items,
+                    key = { it.id }
+                ) { item ->
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+
                         Text(item.name)
                         Text(item.quantity)
+
                         Button(
                             onClick = {
                                 items = items - item
@@ -109,9 +117,12 @@ fun TodoList(
                         ) {
                             Text("Delete")
                         }
-                        Button(onClick={
-                            editItem(item.id, item.name,item.quantity)
-                        }){
+
+                        Button(
+                            onClick = {
+                                editItem(item)
+                            }
+                        ) {
                             Text("Edit")
                         }
                     }
@@ -119,45 +130,89 @@ fun TodoList(
             }
         }
     }
-    if (showAddItemsModalForm) {
-        AddItemsModalForm(
-            onDismiss = { showAddItemsModalForm = false },
-            onAdd = {itemId, itemName,quantity ->
-                val newItem = GroceryItem(
-                    id= itemId,
-                    name = itemName,
-                    quantity= quantity)
 
-                items = items + newItem
-                println("Item added: $itemName")
+    // Add / Edit Dialog
+    if (showAddItemsModalForm) {
+
+        AddItemsModalForm(
+            initialName = editingItem?.name ?: "",
+            initialQuantity = editingItem?.quantity ?: "",
+            isEditing = editingItem != null,
+
+            onDismiss = {
                 showAddItemsModalForm = false
+                editingItem = null
+            },
+
+            onSave = { name, quantity ->
+
+                if (editingItem == null) {
+
+                    // Add new item
+                    val newItem = GroceryItem(
+                        id = UUID.randomUUID().toString(),
+                        name = name,
+                        quantity = quantity
+                    )
+
+                    items = items + newItem
+
+                } else {
+
+                    // Update existing item
+                    items = items.map {
+                        if (it.id == editingItem!!.id)
+                            it.copy(
+                                name = name,
+                                quantity = quantity
+                            )
+                        else
+                            it
+                    }
+                }
+
+                showAddItemsModalForm = false
+                editingItem = null
             }
         )
     }
 }
 
-
 @Composable
 fun AddItemsModalForm(
+    initialName: String = "",
+    initialQuantity: String = "",
+    isEditing: Boolean,
     onDismiss: () -> Unit,
-    onAdd: (String, String, String) -> Unit
+    onSave: (String, String) -> Unit
 ) {
-    val itemId = UUID.randomUUID().toString()
-    var itemName by remember { mutableStateOf("") }
-    var itemQuantity by remember { mutableStateOf("") }
+
+    var itemName by remember(initialName) {
+        mutableStateOf(initialName)
+    }
+
+    var itemQuantity by remember(initialQuantity) {
+        mutableStateOf(initialQuantity)
+    }
 
     AlertDialog(
+
         onDismissRequest = onDismiss,
 
         title = {
-            Text("Add New Item")
+            Text(
+                if (isEditing) "Edit Item"
+                else "Add New Item"
+            )
         },
 
         text = {
+
             Column {
+
                 Text("Enter the item name:")
 
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 OutlinedTextField(
                     value = itemName,
@@ -166,9 +221,11 @@ fun AddItemsModalForm(
                     singleLine = true
                 )
 
-                Text("Enter the Qunatity:")
+                Spacer(modifier = Modifier.height(8.dp))
 
-                Spacer(modifier = Modifier.height(3.dp))
+                Text("Enter the quantity:")
+
+                Spacer(modifier = Modifier.height(4.dp))
 
                 OutlinedTextField(
                     value = itemQuantity,
@@ -179,18 +236,22 @@ fun AddItemsModalForm(
             }
         },
 
-
         confirmButton = {
+
             Button(
                 onClick = {
-                    onAdd(itemId, itemName,itemQuantity)
+                    onSave(itemName, itemQuantity)
                 }
             ) {
-                Text("Add")
+                Text(
+                    if (isEditing) "Update"
+                    else "Add"
+                )
             }
         },
 
         dismissButton = {
+
             Button(onClick = onDismiss) {
                 Text("Cancel")
             }
